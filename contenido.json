@@ -1,10 +1,15 @@
 {
-  "actualizado": "2026-12-08T18:13:56.701Z",
+  "actualizado": "2026-12-08T18:15:50.023Z",
   "textos": [
     {
       "id": "mxf0q2xp",
       "titulo": "Prompt",
       "texto": "Página de acceso a recursos del taller. Selecciona el apartado para acceder a los materiales y herramientas correspondientes. Los contenidos se adaptan en función del tiempo disponible, número de asistentes y experiencia de los participantes."
+    },
+    {
+      "id": "mxf0sidj",
+      "titulo": "Prueba 2",
+      "texto": "kldlsll\n\ndlñkdñlqkñldkñqlkdq\naqkjlkjds qñkljlñsjkq ñqljks ñlqjks "
     }
   ],
   "archivos": []
