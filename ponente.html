@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; connect-src 'self' https://api.github.com">
+<meta name="robots" content="noindex">
+<title>Pizarra del taller · Ponente</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Pizarra del taller</h1>
+    <span>Modo ponente</span>
+  </div>
+  <button class="btn-info" id="abrir-info" title="Información">ℹ</button>
+</header>
+
+<main class="container">
+  <p class="aviso" id="estado" hidden></p>
+
+  <section class="panel" id="conexion">
+    <h2>Conectar con GitHub</h2>
+    <label for="usuario">Usuario de GitHub</label>
+    <input type="text" id="usuario" autocapitalize="off" spellcheck="false">
+    <label for="repo">Nombre del repositorio</label>
+    <input type="text" id="repo" autocapitalize="off" spellcheck="false">
+    <label for="clave">Clave de acceso (token)</label>
+    <input type="password" id="clave" autocomplete="off">
+    <label class="check"><input type="checkbox" id="recordar" checked> Recordar en este navegador (solo en tu ordenador)</label>
+    <div class="acciones"><button class="btn btn-primary" id="conectar">Conectar</button></div>
+  </section>
+
+  <div id="trabajo" hidden>
+    <section class="panel">
+      <h2>Publicar un texto</h2>
+      <label for="titulo">Título</label>
+      <input type="text" id="titulo" placeholder="Ej: Prompt para revisar un manuscrito">
+      <label for="texto">Texto</label>
+      <textarea id="texto" placeholder="Pega aquí el texto"></textarea>
+      <div class="acciones"><button class="btn btn-primary" id="publicar">Publicar</button></div>
+    </section>
+
+    <section class="panel">
+      <h2>Subir archivos</h2>
+      <label for="fichero">Archivos (máximo 25 MB cada uno)</label>
+      <input type="file" id="fichero" multiple>
+      <div class="acciones"><button class="btn btn-primary" id="subir">Subir</button></div>
+    </section>
+
+    <section class="panel">
+      <h2>Publicado ahora</h2>
+      <div id="lista"></div>
+      <div class="acciones">
+        <button class="btn btn-danger" id="vaciar">Vaciar pizarra</button>
+        <button class="btn btn-secondary" id="desconectar">Olvidar la clave</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Enlace para los alumnos</h2>
+      <p class="meta" id="enlace"></p>
+      <div class="acciones"><button class="btn btn-secondary" id="copiar-enlace">Copiar enlace</button></div>
+    </section>
+  </div>
+</main>
+
+<div class="modal-overlay" id="info" hidden>
+  <div class="modal-box">
+    <h2>Acerca de esta aplicación</h2>
+    <p>Lo que publiques es visible para cualquiera que tenga el enlace.</p>
+    <p>Aunque lo elimines, permanece en el historial del repositorio. No publiques datos de pacientes ni material que no puedas difundir.</p>
+    <div class="modal-footer">Aplicación creada por <a href="https://www.linkedin.com/in/emilio-monte-boquet" target="_blank" rel="noopener">EMB</a></div>
+    <button class="btn btn-secondary" id="cerrar-info">Cerrar</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const ALMACEN = 'pizarraConexion';
+const MAXIMO = 25 * 1024 * 1024;
+let conexion = null;
+let datos = { textos: [], archivos: [] };
+let vigilancia = null;
+
+const enPages = location.hostname.endsWith('.github.io');
+
+function avisar(mensaje, tipo) {
+  $('estado').textContent = mensaje;
+  $('estado').className = 'aviso' + (tipo ? ' ' + tipo : '');
+  $('estado').hidden = false;
+  window.scrollTo(0, 0);
+}
+
+function crear(etiqueta, clase, texto) {
+  const el = document.createElement(etiqueta);
+  if (clase) el.className = clase;
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+
+async function api(ruta, opciones = {}) {
+  const url = `https://api.github.com/repos/${conexion.usuario}/${conexion.repo}` + ruta;
+  const res = await fetch(url, {
+    ...opciones,
+    cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + conexion.clave, Accept: 'application/vnd.github+json' }
+  });
+  if (!res.ok) {
+    const error = new Error({
+      401: 'La clave no es válida o ha caducado.',
+      403: 'La clave no tiene permiso de escritura en el repositorio.',
+      404: 'No se encuentra el repositorio, o la clave no tiene acceso a él.'
+    }[res.status] || 'GitHub ha devuelto un error (' + res.status + ').');
+    error.status = res.status;
+    throw error;
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+const rutaApi = ruta => '/contents/' + ruta.split('/').map(encodeURIComponent).join('/');
+
+function aBase64(blob) {
+  return new Promise((resolver, rechazar) => {
+    const lector = new FileReader();
+    lector.onload = () => resolver(lector.result.slice(lector.result.indexOf(',') + 1));
+    lector.onerror = () => rechazar(new Error('No se ha podido leer el archivo.'));
+    lector.readAsDataURL(blob);
+  });
+}
+
+async function consultar(ruta) {
+  try { return await api(rutaApi(ruta)); }
+  catch (e) { if (e.status === 404) return null; throw e; }
+}
+
+async function leerContenido() {
+  const fichero = await consultar('contenido.json');
+  if (!fichero) return { sha: undefined, datos: { textos: [], archivos: [] } };
+  const bytes = Uint8Array.from(atob(fichero.content.replace(/\n/g, '')), c => c.charCodeAt(0));
+  return { sha: fichero.sha, datos: JSON.parse(new TextDecoder().decode(bytes)) };
+}
+
+async function guardar(cambiar, mensaje, reintento = false) {
+  const actual = await leerContenido();
+  cambiar(actual.datos);
+  actual.datos.actualizado = new Date().toISOString();
+  try {
+    await api(rutaApi('contenido.json'), {
+      method: 'PUT',
+      body: JSON.stringify({
+        message: mensaje,
+        sha: actual.sha,
+        content: await aBase64(new Blob([JSON.stringify(actual.datos, null, 2)]))
+      })
+    });
+  } catch (e) {
+    if (e.status === 409 && !reintento) return guardar(cambiar, mensaje, true);
+    throw e;
+  }
+  datos = actual.datos;
+  pintarLista();
+}
+
+async function borrarFichero(ruta) {
+  const fichero = await consultar(ruta);
+  if (!fichero) return;
+  await api(rutaApi(ruta), { method: 'DELETE', body: JSON.stringify({ message: 'Eliminar archivo', sha: fichero.sha }) });
+}
+
+function esperarPublicacion() {
+  clearInterval(vigilancia);
+  if (!enPages) return avisar('Guardado en GitHub. Los alumnos lo verán en uno o dos minutos.', 'ok');
+  avisar('Guardado. Esperando a que GitHub lo publique…');
+  const objetivo = datos.actualizado;
+  let intentos = 0;
+  vigilancia = setInterval(async () => {
+    intentos++;
+    try {
+      const publico = await (await fetch('contenido.json?t=' + Date.now(), { cache: 'no-store' })).json();
+      if (publico.actualizado >= objetivo) {
+        clearInterval(vigilancia);
+        return avisar('✓ Ya es visible para los alumnos.', 'ok');
+      }
+    } catch (e) { /* se reintenta en el siguiente ciclo */ }
+    if (intentos >= 30) {
+      clearInterval(vigilancia);
+      avisar('GitHub está tardando más de lo normal. Comprueba la vista de alumnos en unos minutos.', 'error');
+    }
+  }, 6000);
+}
+
+async function ejecutar(boton, enCurso, tarea) {
+  const botones = document.querySelectorAll('#trabajo .btn, #conectar');
+  const rotulo = boton.textContent;
+  clearInterval(vigilancia);
+  botones.forEach(b => b.disabled = true);
+  boton.textContent = enCurso;
+  try { await tarea(); }
+  catch (e) { avisar(e.message, 'error'); }
+  finally {
+    botones.forEach(b => b.disabled = false);
+    boton.textContent = rotulo;
+  }
+}
+
+function pintarLista() {
+  const filas = [
+    ...datos.textos.map(t => ({ icono: '📝', nombre: t.titulo, quitar: d => d.textos = d.textos.filter(x => x.id !== t.id) })),
+    ...datos.archivos.map(a => ({ icono: '📎', nombre: a.nombre, ruta: a.ruta, quitar: d => d.archivos = d.archivos.filter(x => x.id !== a.id) }))
+  ];
+  $('lista').replaceChildren(...filas.map(f => {
+    const fila = crear('div', 'card fila');
+    const boton = crear('button', 'btn btn-danger', 'Eliminar');
+    boton.onclick = () => {
+      if (!confirm('¿Eliminar «' + f.nombre + '» de la pizarra?')) return;
+      ejecutar(boton, 'Eliminando…', async () => {
+        await guardar(f.quitar, 'Eliminar elemento');
+        if (f.ruta) await borrarFichero(f.ruta);
+        esperarPublicacion();
+      });
+    };
+    fila.append(crear('h3', '', f.icono + ' ' + f.nombre), boton);
+    return fila;
+  }));
+  if (!filas.length) $('lista').append(crear('p', 'meta', 'La pizarra está vacía.'));
+  $('vaciar').hidden = !filas.length;
+}
+
+async function conectar() {
+  const nueva = { usuario: $('usuario').value.trim(), repo: $('repo').value.trim(), clave: $('clave').value.trim() };
+  if (!/^[\w.-]+$/.test(nueva.usuario) || !/^[\w.-]+$/.test(nueva.repo) || !nueva.clave) {
+    throw new Error('Completa el usuario, el repositorio y la clave.');
+  }
+  conexion = nueva;
+  const info = await api('');
+  if (!info.permissions || !info.permissions.push) throw new Error('La clave no tiene permiso de escritura en el repositorio.');
+  if (!await consultar('.nojekyll')) {
+    await api(rutaApi('.nojekyll'), { method: 'PUT', body: JSON.stringify({ message: 'Preparar la pizarra', content: '' }) });
+  }
+  datos = (await leerContenido()).datos;
+  if ($('recordar').checked) localStorage.setItem(ALMACEN, JSON.stringify(conexion));
+  else localStorage.removeItem(ALMACEN);
+  $('clave').value = '';
+  $('conexion').hidden = true;
+  $('trabajo').hidden = false;
+  $('enlace').textContent = enPages
+    ? location.href.split(/[?#]/)[0].replace(/ponente\.html$/, '')
+    : `https://${conexion.usuario.toLowerCase()}.github.io/${conexion.repo}/`;
+  pintarLista();
+  avisar('✓ Conectado.', 'ok');
+}
+
+$('conectar').onclick = () => ejecutar($('conectar'), 'Conectando…', conectar);
+
+$('publicar').onclick = () => ejecutar($('publicar'), 'Publicando…', async () => {
+  const titulo = $('titulo').value.trim();
+  const texto = $('texto').value;
+  if (!titulo || !texto.trim()) throw new Error('Escribe un título y pega el texto.');
+  await guardar(d => d.textos.push({ id: Date.now().toString(36), titulo, texto }), 'Publicar texto');
+  $('titulo').value = '';
+  $('texto').value = '';
+  esperarPublicacion();
+});
+
+$('subir').onclick = () => ejecutar($('subir'), 'Subiendo…', async () => {
+  const ficheros = [...$('fichero').files];
+  if (!ficheros.length) throw new Error('Elige al menos un archivo.');
+  const grande = ficheros.find(f => f.size > MAXIMO);
+  if (grande) throw new Error('«' + grande.name + '» supera los 25 MB.');
+  for (const [i, f] of ficheros.entries()) {
+    avisar(`Subiendo ${i + 1} de ${ficheros.length}: ${f.name}`);
+    const id = Date.now().toString(36) + i;
+    const nombre = f.name.replace(/[\\/?#%]/g, '_').replace(/^\.+/, '') || 'archivo';
+    const ruta = `archivos/${id}/${nombre}`;
+    await api(rutaApi(ruta), { method: 'PUT', body: JSON.stringify({ message: 'Subir archivo', content: await aBase64(f) }) });
+    const tamano = f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB';
+    await guardar(d => d.archivos.push({ id, nombre, ruta, tamano }), 'Publicar archivo');
+  }
+  $('fichero').value = '';
+  esperarPublicacion();
+});
+
+$('vaciar').onclick = () => {
+  if (!confirm('¿Vaciar la pizarra? Se eliminarán todos los textos y archivos publicados.')) return;
+  ejecutar($('vaciar'), 'Vaciando…', async () => {
+    let rutas = [];
+    await guardar(d => { rutas = d.archivos.map(a => a.ruta); d.textos = []; d.archivos = []; }, 'Vaciar pizarra');
+    for (const ruta of rutas) await borrarFichero(ruta);
+    esperarPublicacion();
+  });
+};
+
+$('desconectar').onclick = () => {
+  localStorage.removeItem(ALMACEN);
+  location.reload();
+};
+
+$('copiar-enlace').onclick = async () => {
+  await navigator.clipboard.writeText($('enlace').textContent);
+  avisar('✓ Enlace copiado.', 'ok');
+};
+
+$('abrir-info').onclick = () => $('info').hidden = false;
+$('cerrar-info').onclick = () => $('info').hidden = true;
+
+if (enPages) {
+  $('usuario').value = location.hostname.split('.')[0];
+  $('repo').value = location.pathname.split('/')[1] || '';
+}
+const guardada = JSON.parse(localStorage.getItem(ALMACEN) || 'null');
+if (guardada) {
+  $('usuario').value = guardada.usuario;
+  $('repo').value = guardada.repo;
+  $('clave').value = guardada.clave;
+  $('conectar').click();
+}
+</script>
+</body>
+</html>

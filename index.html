@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; connect-src 'self'">
+<title>Pizarra del taller</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Pizarra del taller</h1>
+    <span>Textos para copiar y archivos para descargar</span>
+  </div>
+  <button class="btn-info" id="abrir-info" title="Información">ℹ</button>
+</header>
+
+<main class="container">
+  <div class="acciones">
+    <button class="btn btn-secondary" id="actualizar">↻ Actualizar</button>
+  </div>
+  <p class="aviso error" id="error" hidden></p>
+  <p class="vacio" id="vacio">Cargando…</p>
+
+  <section id="sec-textos" hidden>
+    <h2>Textos</h2>
+    <div id="textos"></div>
+  </section>
+
+  <section id="sec-archivos" hidden>
+    <h2>Archivos</h2>
+    <div id="archivos"></div>
+  </section>
+</main>
+
+<div class="modal-overlay" id="info" hidden>
+  <div class="modal-box">
+    <h2>Acerca de esta aplicación</h2>
+    <p>Pizarra para compartir textos y archivos de ejercicios durante los talleres de IA.</p>
+    <p>El contenido tiene carácter exclusivamente formativo. No contiene ni debe contener datos de pacientes.</p>
+    <div class="modal-footer">Aplicación creada por <a href="https://www.linkedin.com/in/emilio-monte-boquet" target="_blank" rel="noopener">EMB</a></div>
+    <button class="btn btn-secondary" id="cerrar-info">Cerrar</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let ultimo = null;
+
+function crear(etiqueta, clase, texto) {
+  const el = document.createElement(etiqueta);
+  if (clase) el.className = clase;
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+
+async function copiar(texto, boton) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch (e) {
+    const area = crear('textarea');
+    area.value = texto;
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    if (!ok) { boton.textContent = 'Selecciona el texto y cópialo'; return; }
+  }
+  boton.textContent = '✓ Copiado';
+  boton.classList.add('copiado');
+  setTimeout(() => { boton.textContent = '📋 Copiar texto'; boton.classList.remove('copiado'); }, 2000);
+}
+
+function pintar(datos) {
+  $('textos').replaceChildren(...datos.textos.map(t => {
+    const card = crear('article', 'card');
+    const boton = crear('button', 'btn btn-primary', '📋 Copiar texto');
+    boton.onclick = () => copiar(t.texto, boton);
+    card.append(crear('h3', '', t.titulo), crear('pre', '', t.texto), boton);
+    return card;
+  }));
+
+  $('archivos').replaceChildren(...datos.archivos.map(a => {
+    const card = crear('article', 'card fila');
+    const info = crear('div');
+    info.append(crear('h3', '', a.nombre), crear('div', 'meta', a.tamano));
+    const enlace = crear('a', 'btn btn-primary', '⬇ Descargar');
+    enlace.href = a.ruta.split('/').map(encodeURIComponent).join('/');
+    enlace.download = a.nombre;
+    card.append(info, enlace);
+    return card;
+  }));
+
+  $('sec-textos').hidden = !datos.textos.length;
+  $('sec-archivos').hidden = !datos.archivos.length;
+  $('vacio').hidden = datos.textos.length + datos.archivos.length > 0;
+  $('vacio').textContent = 'Todavía no hay nada publicado.';
+}
+
+async function cargar() {
+  try {
+    const res = await fetch('contenido.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    const texto = await res.text();
+    if (texto !== ultimo) {
+      pintar(JSON.parse(texto));
+      ultimo = texto;
+    }
+    $('error').hidden = true;
+  } catch (e) {
+    $('error').textContent = 'No se ha podido cargar la pizarra. Pulsa «Actualizar» en unos segundos.';
+    $('error').hidden = false;
+    if (ultimo === null) $('vacio').hidden = true;
+  }
+}
+
+$('actualizar').onclick = cargar;
+$('abrir-info').onclick = () => $('info').hidden = false;
+$('cerrar-info').onclick = () => $('info').hidden = true;
+cargar();
+setInterval(cargar, 20000);
+</script>
+</body>
+</html>
