@@ -1,18 +1,5 @@
 {
-  "actualizado": "2026-12-09T07:45:10.130Z",
-  "textos": [
-    {
-      "id": "mxftnbux",
-      "titulo": "Mensaje para ver en La Fe",
-      "texto": "Prueba de mensaje"
-    }
-  ],
-  "archivos": [
-    {
-      "id": "mxftp8sf0",
-      "nombre": "Sivextro-epar-product-information_es.pdf",
-      "ruta": "archivos/mxftp8sf0/Sivextro-epar-product-information_es.pdf",
-      "tamano": "549 KB"
-    }
-  ]
+  "actualizado": "2026-12-09T07:46:21.816Z",
+  "textos": [],
+  "archivos": []
 }
