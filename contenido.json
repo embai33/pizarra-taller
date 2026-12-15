@@ -1,5 +1,11 @@
 {
-  "actualizado": "2026-12-09T07:46:21.816Z",
-  "textos": [],
+  "actualizado": "2026-12-15T05:18:38.663Z",
+  "textos": [
+    {
+      "id": "mxo9401z",
+      "titulo": "Prueba",
+      "texto": "Mensaje de prueba, a ver si funciona bien..."
+    }
+  ],
   "archivos": []
 }
