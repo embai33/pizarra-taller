@@ -1,5 +1,11 @@
 {
-  "actualizado": "2026-12-17T12:31:16.700Z",
-  "textos": [],
+  "actualizado": "2026-12-17T17:13:59.790Z",
+  "textos": [
+    {
+      "id": "mxrtjnji",
+      "titulo": "Prompt TBC",
+      "texto": "Contexto.  perfil de quien pregunta: farmacéutico, p. ej. dermatólogo, residente, estudiante] consulta con fines de decisión clínica. Ámbito o guía de referencia: ninguna concreta\".\n\nPregunta: ¿Qué riesgo de reactivación de tuberculosis latente existe con los biológicos para psoriasis anti-IL17 y anti-IL23 en pacientes con prueba de Mantoux positiva? Fármacos de interés:  \"toda la clase\".\n\nResponde en este orden, de forma concisa:\n1. Resumen comparativo del riesgo entre anti-IL17 y anti-IL23 (y frente a anti-TNF si es útil como referencia), indicando el tipo de evidencia que lo sustenta (ensayos, extensiones a largo plazo, registros, fichas técnicas, guías) y su solidez.\n2. Qué implica un Mantoux positivo: limitaciones de la prueba, utilidad de IGRA y radiografía, y cómo se suele plantear el cribado y el tratamiento de la TBL antes de iniciar el biológico, según la evidencia o guías que conozcas.\n3. Seguimiento durante el tratamiento y señales de alerta.\n4. Incertidumbres y lagunas: qué no está bien establecido, y qué datos podrían estar desactualizados.\n\nNormas: no inventes cifras, estudios ni citas; si no recuerdas un dato con fiabilidad, dilo. Indica que las recomendaciones de cribado y manejo deben contrastarse con la ficha técnica vigente de cada fármaco y la guía local, y que la decisión individual corresponde al médico tratante. Si falta algún dato del paciente que cambie la respuesta (p. ej. tratamiento previo de TBL, inmunosupresión asociada), indícalo en lugar de suponerlo."
+    }
+  ],
   "archivos": []
 }
